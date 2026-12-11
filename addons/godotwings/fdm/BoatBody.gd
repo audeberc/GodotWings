@@ -78,6 +78,7 @@ var _rest_draft := 0.0     # m, keel line below still water when floating level
 var _rest_volume := 1.0    # m³ displaced at rest
 var _wet := 1.0            # displaced volume as a share of the rest volume
 var _aground := false
+var _wave_drag := 0.0      # N, the part of its resistance that goes into making waves
 var _c_heave := 0.0        # N·s/m per m² of column, heave and pitch
 var _c_roll := 0.0         # ... and across the beam
 
@@ -154,6 +155,12 @@ func is_aground() -> bool:
 ## Displaced volume now as a share of the volume displaced at rest.
 func wetness() -> float:
 	return _wet
+
+
+## The part of its resistance that goes into the waves it leaves (N): times
+## the distance run, the energy in its wake. For a host that draws one.
+func wave_making_resistance() -> float:
+	return _wave_drag
 
 
 ## Lagged steering (-1..1, + = right) and throttle (-1..1), for a visual model.
@@ -547,6 +554,7 @@ func _integrate(h: float) -> void:
 	var surface := config.length * (config.beam + 2.0 * draft) * 0.7 * pow(wet, 0.667)
 	var q_hull := 0.5 * rho * surface * absf(u) * u
 	var r_wave := q_hull * config.wave_drag_coef * hump * wet * wet
+	_wave_drag = absf(r_wave)
 	var f_hull := Vector3(-q_hull * config.friction_coef - r_wave, 0.0, 0.0)
 	# A little linear drag so it comes to rest rather than creeping forever.
 	f_hull.x -= config.mass / 25.0 * u * wet
