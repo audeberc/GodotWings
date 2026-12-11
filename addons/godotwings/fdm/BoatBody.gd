@@ -65,6 +65,12 @@ const SQUAT_SLOPE := 0.08
 ## Only ground that stands higher is run aground on — unless the GWWater knows
 ## the bottom (its bottom_source), which is then used as it is.
 @export var shore_band: float = 0.75
+## Ground this far above still water or less (m), and level under the whole
+## hull, is not land either. A survey's sea does not lie level with itself:
+## it stands a metre or two too high in places, and slopes no more than a
+## sea does. A beach slopes, and a quay has an edge the hull meets first.
+## 0 = off.
+@export var level_band: float = 0.0
 ## Colliders the ground probes skip (a host's flat fallback ground, which is
 ## not the sea floor).
 var ground_exclude: Array[RID] = []
@@ -341,6 +347,7 @@ func _update_ground_sample() -> void:
 	for g in 3:
 		var p := _pos_ned + _dcm * Vector3(xs[g], 0.0, 0.0)
 		_ground[g] = _probe_ground(p)
+	_discount_level_ground()
 	# For the base class: what is under the CG. Deep water reads as far below.
 	var mid: Array = _ground[1]
 	_ground_normal = mid[1]
@@ -384,15 +391,40 @@ func _update_normals() -> void:
 			_c_norm[k] = nrm
 
 
-## Ground under a NED point: [NED down, normal NED, is land]. Deep or unknown
-## water is [INF, up, false].
+## Ground that is the picture's sea standing too high (see level_band): all
+## of it under the hull within the band, level, and no more uneven from bow
+## to stern than a sea is. It is taken out of the probes.
+func _discount_level_ground() -> void:
+	if level_band <= shore_band:
+		return
+	var any := false
+	var top := -INF
+	var bottom := INF
+	for g in 3:
+		var probe: Array = _ground[g]
+		var up: float = _still_down(_pos_ned.x, _pos_ned.y) - float(probe[3])
+		top = maxf(top, up)
+		bottom = minf(bottom, up)
+		if probe[2]:
+			any = true
+			if (probe[1] as Vector3).z > -0.985:
+				return
+	if not any or top > level_band or top - bottom > 0.06 * config.length:
+		return
+	for g in 3:
+		_ground[g] = [INF, Vector3(0, 0, -1), false, _ground[g][3]]
+
+
+## Ground under a NED point: [NED down, normal NED, is land, NED down of
+## whatever is there]. Deep or unknown water is [INF, up, false, the still
+## water's own level].
 func _probe_ground(p_ned: Vector3) -> Array:
-	var none := [INF, Vector3(0, 0, -1), false]
 	var still := _still_down(p_ned.x, p_ned.y)
+	var none := [INF, Vector3(0, 0, -1), false, still]
 	if _water != null and _water.bottom_source.is_valid():
 		var bottom := _water.bottom_down(p_ned.x, p_ned.y)
 		if is_finite(bottom):
-			return [bottom, Vector3(0, 0, -1), true]
+			return [bottom, Vector3(0, 0, -1), true, bottom]
 	if not terrain_following or not is_inside_tree():
 		return none
 	var space := get_world_3d().direct_space_state
@@ -408,8 +440,8 @@ func _probe_ground(p_ned: Vector3) -> Array:
 		return none
 	var down: float = -(hit.position.y + render_origin.y)
 	if down > still - shore_band:
-		return none   # the tiles' own sea, or what lies under it: not land
-	return [down, GWCoordConvert.world_to_ned(hit.normal).normalized(), true]
+		return [INF, Vector3(0, 0, -1), false, down]   # the tiles' own sea, or what lies under it: not land
+	return [down, GWCoordConvert.world_to_ned(hit.normal).normalized(), true, down]
 
 
 # --- Spawn, recovery ------------------------------------------------------------
@@ -419,7 +451,8 @@ func _probe_ground(p_ned: Vector3) -> Array:
 func _float_here() -> void:
 	var surf := _water.surface_down(_pos_ned.x, _pos_ned.y, _sim_time) if _water != null else 0.0
 	var z := surf + _rest_draft - config.cg_height
-	var mid: Array = _probe_ground(_pos_ned)
+	_update_ground_sample()
+	var mid: Array = _ground[1]
 	_aground = false
 	if mid[2] and float(mid[0]) - config.cg_height < z:
 		z = float(mid[0]) - config.cg_height
@@ -445,9 +478,19 @@ func _recover() -> void:
 	_float_here()
 
 
-## A boat is not seated on terrain that loads under it: it floats.
+## A boat is not seated on terrain that loads under it: it floats. So when
+## what is under a boat lying still may have changed — streamed terrain
+## arriving, the water's level being set — it is floated again where it is,
+## at its draft on the water as it now stands. A no-op under way. Returns
+## true if it moved.
 func settle_on_ground() -> bool:
-	return false
+	if _crashed or _ragdolling or _held or absf(_throttle) > 0.05:
+		return false
+	if (_vel_ned - Vector3(_water_v.x, _water_v.y, 0.0)).length() > 0.5 or _omega.length() > 0.2:
+		return false
+	var before := _pos_ned.z
+	_float_here()
+	return absf(_pos_ned.z - before) > 0.05
 
 
 # --- Dynamics -------------------------------------------------------------------
@@ -706,7 +749,11 @@ func _ground_forces(dcm_t: Basis) -> Array:
 		touching = true
 		var v_p := _vel_ned + _dcm * _omega.cross(_c_r[k])
 		var v_n := v_p.dot(normal)
-		var f_n := maxf(k_c * -gap - c_c * v_n, 0.0)
+		# Ground found well above the keel (terrain streamed in over a
+		# boat, a survey's sea turning out to be a shore) lifts the hull
+		# out; it does not fire it into the air. The spring is as stiff
+		# as ever over the first centimetres and no stiffer beyond.
+		var f_n := maxf(k_c * minf(-gap, 3.0 * GROUND_SINK) - c_c * v_n, 0.0)
 		var v_t := v_p - normal * v_n
 		var f := normal * f_n
 		var slide := v_t.length()

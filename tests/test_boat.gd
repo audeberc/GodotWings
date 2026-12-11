@@ -70,8 +70,68 @@ func _initialize() -> void:
 	_test_manual()
 	_test_rate_independence()
 	await _test_in_scene()
+	await _test_survey_sea()
 	print("test_boat: ", "PASS" if _ok else "FAIL")
 	quit(0 if _ok else 1)
+
+
+## Streamed photogrammetry has the sea in it as ground, a metre or two too
+## high in places. Level, it is water to a boat with a level_band; sloping,
+## it is a shore. And a boat lying still floats again when the water's level
+## is set under it.
+func _test_survey_sea() -> void:
+	print("[A survey's sea, standing too high]")
+	var world := Node3D.new()
+	var water := GWWater.new()
+	world.add_child(water)
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200.0, 2.0, 200.0)
+	shape.shape = box
+	ground.add_child(shape)
+	ground.position = Vector3(0.0, 0.5, 0.0)       # its top 1.5 m above the water
+	world.add_child(ground)
+	var boat := GWBoat.new()
+	boat.control_source = GWVehicleBody.ControlSource.MANUAL
+	boat.terrain_following = true
+	boat.level_band = 3.5
+	world.add_child(boat)
+	root.add_child(world)
+	for _i in 40:
+		await physics_frame
+	var afloat_y := boat.config.cg_height - boat.rest_draft()
+	_check(not boat.is_aground() and absf(boat.global_position.y - afloat_y) < 0.1,
+			"level ground 1.5 m above the water is the picture's sea: afloat through it (CG at %.2f m)" % boat.global_position.y)
+	water.level = 1.0
+	var moved := boat.settle_on_ground()
+	_check(moved and absf(boat.global_position.y - (1.0 + afloat_y)) < 0.05,
+			"the water's level set under a boat lying still: it floats on it again (CG at %.2f m)" % boat.global_position.y)
+	water.level = 0.0
+	boat.settle_on_ground()
+	boat.level_band = 0.0
+	var highest := -INF
+	for _i in 240:
+		await physics_frame
+		highest = maxf(highest, boat.global_position.y)
+	# On its keel alone (the V of the bottom keeps the chines clear), so the
+	# contact gives a little more than under a flat bottom.
+	_check(boat.is_aground() and absf(boat.global_position.y - (1.5 + boat.config.cg_height)) < 0.3,
+			"without a level band the same ground is land: it comes to rest on it (CG at %.2f m)" % boat.global_position.y)
+	_check(highest < 1.5 + boat.config.cg_height + 0.4,
+			"lifted out, not thrown: never more than %.2f m above where it rests" % (highest - 1.5 - boat.config.cg_height))
+	boat.level_band = 3.5
+	water.level = 0.0
+	boat.settle_on_ground()
+	for _i in 30:
+		await physics_frame
+	_check(not boat.is_aground(), "with the band back it is afloat again")
+	ground.rotation_degrees = Vector3(9.0, 0.0, 0.0)
+	for _i in 240:
+		await physics_frame
+	_check(boat.is_aground(), "the same ground sloping is a shore: aground")
+	world.queue_free()
+	await process_frame
 
 
 ## The drop-in node in a scene: finds the water, builds its model, floats in
