@@ -10,7 +10,8 @@
 ## MODEL — any glTF or scene, drawn as it is. It is placed by its waterline:
 ## the model's origin is taken to be amidships on the centreline at the height
 ## it floats at (`model_waterline_height` if the origin is elsewhere), unless
-## it has a node named "CG", which is then put on the centre of mass. Nodes
+## it has a node named "CG", which is then put on the centre of mass, or
+## `model_keel_height` says where its keel is. Nodes
 ## named "Engine…", "Outboard…" or "Rudder…" swing with the helm, and
 ## "Prop…" nodes turn with the throttle.
 class_name GWBoat
@@ -43,6 +44,11 @@ enum ModelOrientation {
 ## Height of the waterline in the model's own frame (m, after scaling): 0 when
 ## the model was drawn sitting on the water at its origin.
 @export var model_waterline_height: float = 0.0
+## Height of the keel line in the model's own frame (m, after scaling), for a
+## model whose hull the config was measured from: it is then seated keel to
+## keel, and floats at the draft the physics gives it. NAN = place it by its
+## waterline instead.
+@export var model_keel_height: float = NAN
 
 @export_group("SITL")
 ## Vehicle index for multi-vehicle setups: bridge listens on 9002 + 10*instance.
@@ -144,6 +150,9 @@ func _place_model() -> void:
 		var cg := _find_named(wrapper, ["cg", "centerofmass", "centre_of_mass", "center_of_mass"])
 		if cg != null:
 			wrapper.position = -_to_body(cg, wrapper).origin
+		elif not is_nan(model_keel_height):
+			wrapper.position = _frd_to_render(Vector3(-config.cg_x, 0.0, config.cg_height)) \
+					- Vector3(0.0, model_keel_height, 0.0)
 		else:
 			wrapper.position = _frd_to_render(Vector3(-config.cg_x, 0.0, config.cg_height - rest_draft())) \
 					- Vector3(0.0, model_waterline_height, 0.0)
