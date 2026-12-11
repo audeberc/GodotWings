@@ -263,6 +263,23 @@ func metacentric_height() -> float:
 	return i_t / _rest_volume + kb_moment / _rest_volume - config.cg_height
 
 
+## How a hull described by `cfg` would float, without building a vehicle:
+## {floats, draft (m), freeboard (m), gm (m, metacentric height)}. For a host
+## to check a hull someone typed in before launching it.
+static func hydrostatics(cfg: GWBoatConfig, water_density := 1025.0) -> Dictionary:
+	var probe := GWBoatBody.new()
+	probe.config = cfg
+	probe._build_columns()
+	probe._inertia = cfg.inertia()
+	var out := {"floats": false, "draft": 0.0, "freeboard": 0.0, "gm": 0.0}
+	var need := cfg.mass / water_density
+	if probe._hull_volume(cfg.depth) > need and probe._solve_rest():
+		out = {"floats": true, "draft": probe._rest_draft, "freeboard": cfg.depth - probe._rest_draft,
+				"gm": probe.metacentric_height()}
+	probe.free()
+	return out
+
+
 # --- Water and ground sampling --------------------------------------------------
 
 func _resolve_water() -> GWWater:
@@ -390,7 +407,8 @@ func _probe_ground(p_ned: Vector3) -> Array:
 
 # --- Spawn, recovery ------------------------------------------------------------
 
-## Afloat at rest draft where it stands, level, unless there is land there.
+## Afloat at rest draft where it stands, level and carried by the current,
+## unless there is land there.
 func _float_here() -> void:
 	var surf := _water.surface_down(_pos_ned.x, _pos_ned.y, _sim_time) if _water != null else 0.0
 	var z := surf + _rest_draft - config.cg_height
@@ -403,6 +421,9 @@ func _float_here() -> void:
 	_on_ground = _aground
 	_wet = 1.0
 	_update_ground_sample()
+	# Adrift, it already moves with the water it sits in.
+	if not _aground:
+		_vel_ned = Vector3(_water_v.x, _water_v.y, 0.0)
 	_sync_node()
 
 

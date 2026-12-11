@@ -101,8 +101,8 @@ func _test_in_scene() -> void:
 	_check(absf(keel_y - (-3.0 - boat.rest_draft())) < 0.05, "the hull is drawn at its draft")
 	for _i in 400:
 		await physics_frame
-	_check(boat._vel_ned.x < -0.05 and absf(boat._vel_ned.y) < 0.02,
-			"hands off, the current starts to carry it south (%.2f m/s)" % boat._vel_ned.x)
+	_check(absf(boat._vel_ned.x + 0.5) < 0.05 and absf(boat._vel_ned.y) < 0.02,
+			"hands off, it goes with the current from the start (%.2f m/s south)" % -boat._vel_ned.x)
 	boat._steer = 1.0
 	boat._animate(0.02)
 	var engine: Node3D = boat._helm_nodes[0][0]
