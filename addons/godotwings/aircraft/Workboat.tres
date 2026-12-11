@@ -1,0 +1,48 @@
+; An 8 m displacement workboat for GWBoatBody: ~6 t, shallow-V hull with a
+; skeg, one fixed propeller on a shaft and a rudder in its wash. About 7 knots,
+; held there by its own wave. It only steers with way on or the propeller turning.
+[gd_resource type="Resource" script_class="GWBoatConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/godotwings/fdm/BoatConfig.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mass = 6000.0
+length = 8.0
+beam = 2.8
+depth = 1.6
+deadrise_deg = 8.0
+bow_fraction = 0.35
+bow_rise = 0.3
+cg_x = -0.3
+cg_height = 0.85
+friction_coef = 0.006
+wave_drag_coef = 0.02
+sway_drag_coef = 1.2
+planing_lift_slope = 0.0
+heave_damping_ratio = 0.45
+roll_damping_ratio = 0.15
+added_mass = Vector3(0.08, 0.7, 1.0)
+added_inertia = Vector3(0.2, 1.0, 0.7)
+thrust_max = 9000.0
+thrust_free_speed = 8.0
+reverse_ratio = 0.6
+thrust_time_const = 1.2
+thruster_position = Vector3(-3.3, 0, 0.1)
+prop_diameter = 0.6
+thrust_vector_deg = 0.0
+rudder_area = 0.3
+rudder_max_deg = 35.0
+rudder_x = -3.8
+rudder_height = 0.2
+rudder_in_wash = 0.85
+steer_time_const = 0.8
+skeg_area = 0.25
+skeg_x = -2.4
+windage_front = 4.0
+windage_side = 10.0
+windage_x = 0.4
+windage_height = 2.0
+capsize_deg = 110.0
+max_grounding_speed = 3.0
+ground_friction = 0.6

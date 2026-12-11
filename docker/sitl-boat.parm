@@ -1,0 +1,79 @@
+# GodotWings SITL convenience defaults for a boat: ArduRover with the boat
+# frame, tuned for the bundled OutboardRHIB.tres (GWBoat / GWBoatBody). Used
+# automatically when VEHICLE=Boat. Edit freely; re-run `docker compose up`.
+
+# Arm from a GCS without an RC transmitter / with a custom physics backend.
+ARMING_CHECK 0
+ARMING_RUDDER 2
+FS_THR_ENABLE 0
+FS_GCS_ENABLE 0
+
+# --- Frame: a boat. It holds position by motoring (LOITER), drifts when
+# disarmed or in HOLD, and never brakes to a dead stop the way a rover does.
+FRAME_CLASS 2
+FRAME_TYPE 0
+
+# --- Outputs the Godot GWBoatBody reads -------------------------------------------
+# Channel 1 = steering (1500 centre, + = starboard), channel 3 = throttle
+# (1500 stop, 2000 full ahead, 1000 full astern).
+SERVO1_FUNCTION 26     # GroundSteering
+SERVO3_FUNCTION 70     # Throttle
+MOT_PWM_TYPE 0
+# The thrust itself swivels (an outboard): tell the steering so, and it eases
+# the helm as the throttle comes up. Set 0 for a fixed propeller and a rudder.
+MOT_VEC_ANGLEMAX 30
+
+# --- Speed / steering tune matched to OutboardRHIB.tres -----------------------------
+# 3.3 m/s at 40 % throttle (displacement speed; it is over the hump and
+# planing from about 60 %, 15 m/s flat out). Full helm turns it about 19 deg/s
+# at cruise on a 7 m radius.
+CRUISE_SPEED 3.3
+CRUISE_THROTTLE 40
+WP_SPEED 3.3
+ATC_ACCEL_MAX 1.5
+ATC_DECEL_MAX 1.5
+ATC_SPEED_P 0.2
+ATC_SPEED_I 0.2
+ATC_STR_RAT_MAX 30
+ATC_STR_ACC_MAX 60
+ATC_STR_RAT_P 0.3
+ATC_STR_RAT_I 0.3
+ATC_STR_RAT_FF 1.0
+ATC_STR_ANG_P 2.0
+ATC_TURN_MAX_G 0.3
+TURN_RADIUS 7.0
+WP_RADIUS 4.0
+LOIT_RADIUS 3.0
+LOIT_TYPE 0
+MOT_SLEWRATE 60
+MOT_THR_MIN 0
+
+# --- Aux RC passthrough on the spare outputs (same as the plane/copter file) ------
+SERVO5_FUNCTION  55
+SERVO6_FUNCTION  56
+SERVO7_FUNCTION  57
+SERVO8_FUNCTION  58
+SERVO12_FUNCTION 62
+SERVO13_FUNCTION 63
+SERVO14_FUNCTION 64
+SERVO15_FUNCTION 65
+SERVO16_FUNCTION 66
+
+# --- Camera gimbal: servo mount that the Godot GWCamera follows -------------------
+MNT1_TYPE        1
+MNT1_DEFLT_MODE  2
+SERVO9_FUNCTION  7
+SERVO10_FUNCTION 6
+SERVO11_FUNCTION 8
+SERVO9_MIN  1000
+SERVO9_MAX  2000
+SERVO10_MIN 1000
+SERVO10_MAX 2000
+SERVO11_MIN 1000
+SERVO11_MAX 2000
+MNT1_PITCH_MIN -90
+MNT1_PITCH_MAX 0
+MNT1_YAW_MIN  -180
+MNT1_YAW_MAX   180
+MNT1_ROLL_MIN -30
+MNT1_ROLL_MAX  30

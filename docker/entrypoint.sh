@@ -10,14 +10,14 @@
 #   SPEEDUP        sim speed multiplier (lockstep with Godot pins this to ~1)
 #   MAVPROXY_DAEMON  "true" = headless (no console); default "false" = interactive
 #                    MAVProxy console (attach with `docker attach godotwings-sitl`)
-#   VEHICLE        ArduPlane (default), ArduCopter or Rover — all three binaries are
+#   VEHICLE        ArduPlane (default), ArduCopter, Rover or Boat (Rover, boat frame) — all three binaries are
 #                  built in the image. Match the Godot side (GWAircraft /
 #                  GWMulticopter / GWRover).
 #   NUM_VEHICLES   how many aircraft to spawn (default 1). Vehicle i uses ArduPilot
 #                  instance -I i -> JSON physics on 9002+10*i (match a GWAircraft
 #                  with sitl_instance=i) and MAVLink out to GCS_PORT+10*i.
 #   PARAM_FILE     extra param file applied on boot (default /sitl-defaults.parm,
-#                  or /sitl-rover.parm when VEHICLE=Rover)
+#                  or /sitl-rover.parm when VEHICLE=Rover, /sitl-boat.parm for Boat)
 #   EXTRA_ARGS     appended verbatim to sim_vehicle.py
 set -euo pipefail
 
@@ -32,6 +32,8 @@ NUM_VEHICLES="${NUM_VEHICLES:-1}"
 # Rover has its own defaults: the copter FRAME_CLASS/FRAME_TYPE in the shared file
 # mean something else to ArduRover (omni frames) and would break its steering.
 case "${VEHICLE}" in
+    # A boat is ArduRover with the boat frame and its own tune.
+    Boat|boat) VEHICLE=Rover; DEFAULT_PARAMS=/sitl-boat.parm ;;
     Rover|rover|ArduRover|ardurover) DEFAULT_PARAMS=/sitl-rover.parm ;;
     *) DEFAULT_PARAMS=/sitl-defaults.parm ;;
 esac
