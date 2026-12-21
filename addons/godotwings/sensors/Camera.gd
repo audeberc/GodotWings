@@ -36,6 +36,10 @@ enum Protocol {
 			_cam.fov = v
 ## Some platforms hand back a vertically-flipped readback; toggle if the feed is upside-down.
 @export var flip_v := false
+## Render the viewport only for the frames that are sent, `fps` times a
+## second, instead of at every draw of the window. Turn off for a consumer that
+## reads the viewport's texture itself and needs it fresh at every draw.
+@export var render_when_due := true
 
 @export_group("Aircraft")
 ## GWVehicleBody to read pose from. Empty = auto-find the nearest ancestor.
@@ -90,6 +94,15 @@ var _ffmpeg_pid := -1
 var _frame_id := 0
 var _accum := 0.0
 var _frame_interval := 1.0 / 30.0
+## Nothing is rendered under the headless display server: no frame to read.
+var _has_pixels := true
+## A frame was asked of the viewport and is read back once it has been drawn.
+var _awaiting_draw := false
+## Set by the renderer after each draw, the forced ones of a hidden window
+## included (which Engine.get_frames_drawn() does not count).
+var _drawn_since_request := false
+## The pose the awaited frame was rendered from, for its metadata.
+var _pending_metadata := {}
 
 
 ## Actual off-screen camera, or null before setup / when rendering is disabled.
@@ -108,7 +121,11 @@ func _ready() -> void:
 	# Off-screen render target sharing the main scene's world.
 	_viewport = SubViewport.new()
 	_viewport.size = resolution
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_has_pixels = DisplayServer.get_name() != "headless"
+	# One render up front either way, so the texture is a picture and not
+	# whatever the target was created with.
+	_viewport.render_target_update_mode = (SubViewport.UPDATE_ONCE if render_when_due
+			else SubViewport.UPDATE_ALWAYS)
 	_viewport.handle_input_locally = false
 	add_child(_viewport)
 	_viewport.world_3d = get_world_3d()
@@ -130,6 +147,8 @@ func _ready() -> void:
 
 	if metadata_enabled:
 		_meta.set_dest_address(metadata_host, metadata_port)
+
+	RenderingServer.frame_post_draw.connect(_on_frame_drawn)
 
 	if launch_ffmpeg:
 		_start_ffmpeg()
@@ -263,14 +282,34 @@ func _process(delta: float) -> void:
 		_peer.set_no_delay(true)
 		print("GWCamera: frame consumer connected.")
 
+	if not _has_pixels:
+		return
+
+	# A frame asked for earlier is read once a draw has happened since: by the
+	# next frame the GPU has finished it, so the readback does not wait.
+	if _awaiting_draw and _drawn_since_request:
+		_awaiting_draw = false
+		_grab_and_send(_pending_metadata)
+
 	_accum += delta
 	if _accum < _frame_interval:
 		return
 	_accum -= _frame_interval  # keep the remainder so pacing stays on-target
-	_grab_and_send()
+	if not render_when_due:
+		_grab_and_send(_metadata_payload() if metadata_enabled else {})
+		return
+	# Still waiting for the last one to be drawn (a hidden window, a slow
+	# GPU): the feed then runs at the rate the draws come.
+	if _awaiting_draw:
+		return
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_awaiting_draw = true
+	_drawn_since_request = false
+	# The pose now is the pose the frame is rendered from.
+	_pending_metadata = _metadata_payload() if metadata_enabled else {}
 
 
-func _grab_and_send() -> void:
+func _grab_and_send(metadata: Dictionary) -> void:
 	var tex := _viewport.get_texture()
 	if tex == null:
 		return
@@ -293,11 +332,14 @@ func _grab_and_send() -> void:
 		else:
 			_peer = null
 
-	if metadata_enabled:
-		_send_metadata()
+	if metadata_enabled and not metadata.is_empty():
+		metadata["frame_id"] = _frame_id
+		_meta.put_packet(JSON.stringify(metadata).to_utf8_buffer())
 
 
-func _send_metadata() -> void:
+## What a frame rendered now would be stamped with; `frame_id` is filled in
+## when the frame is sent.
+func _metadata_payload() -> Dictionary:
 	var sim_time := 0.0
 	var pos_ned := Vector3.ZERO
 	var vel_ned := Vector3.ZERO
@@ -308,7 +350,7 @@ func _send_metadata() -> void:
 		vel_ned = _body._vel_ned
 		quat = _body._dcm.get_rotation_quaternion()  # body(FRD) -> NED
 	var payload := {
-		"frame_id": _frame_id,
+		"frame_id": 0,
 		"sim_time": sim_time,
 		"pos_ned": [pos_ned.x, pos_ned.y, pos_ned.z],
 		# Linear velocity in the same NED frame as pos_ned, m/s. The body
@@ -336,14 +378,20 @@ func _send_metadata() -> void:
 			_gimbal_axis_deg(gimbal_yaw_channel, gimbal_yaw_range_deg),
 			_gimbal_axis_deg(gimbal_roll_channel, gimbal_roll_range_deg),
 		]
-	_meta.put_packet(JSON.stringify(payload).to_utf8_buffer())
+	return payload
 
 
 func _basis_to_array(b: Basis) -> Array:
 	return [b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z]
 
 
+func _on_frame_drawn() -> void:
+	_drawn_since_request = true
+
+
 func _exit_tree() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_on_frame_drawn):
+		RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
 	if _ffmpeg_pid >= 0:
 		OS.kill(_ffmpeg_pid)
 		_ffmpeg_pid = -1
