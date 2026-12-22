@@ -150,6 +150,11 @@ var _anchor_lon := 0.0
 var _anchor_alt := 0.0
 var _content_axis_correction := ""
 var _time_since_poll := 1e9
+## Set by whatever changes which tiles are loaded, shown or wanted. The
+## replacement groups are only re-examined then: doing it every frame walked
+## every group's whole subtree for nothing once the tiles had settled, and
+## with a city loaded that was a third of the main thread.
+var _coverage_dirty := true
 var _anchor_generation := 0
 var _view_revision := 0
 var _accepted_view_revision := -1
@@ -501,8 +506,11 @@ func _drain_results() -> void:
 		_place_new_tile(tile)
 		_stat_placed += 1
 		budget -= 1
-	_try_all_promotions()
-	_evict_safe_cached_tiles()
+	if _coverage_dirty:
+		# A promotion can complete the coverage another group was waiting
+		# for, so one that happened keeps the next frame looking.
+		_coverage_dirty = _try_all_promotions()
+		_evict_safe_cached_tiles()
 
 
 func _incoming_has(id: String) -> bool:
@@ -589,9 +597,11 @@ func _accept_placed_tile(tile: Dictionary, wrapper: Node3D) -> void:
 	}
 	_loaded_tiles[tile["id"]] = entry
 	_wrapper_entries[wrapper.get_instance_id()] = entry
+	_coverage_dirty = true
 
 
 func _register_transition(event: Dictionary) -> void:
+	_coverage_dirty = true
 	var parent_ids := PackedStringArray(event.get("parent_ids", []))
 	if parent_ids.is_empty() or not event.has("fallback_parent"):
 		return
@@ -623,11 +633,16 @@ func _register_transition(event: Dictionary) -> void:
 		_parent_groups[String(parent_id)] = group_id
 
 
-func _try_all_promotions() -> void:
+## Returns whether a group was promoted that had not been.
+func _try_all_promotions() -> bool:
+	var promoted_any := false
 	for group_id in _replacement_groups.keys():
 		var group: Dictionary = _replacement_groups[group_id]
 		if int(group.get("selected_revision", -1)) == _accepted_view_revision:
-			_try_promote(String(group_id))
+			var was_promoted := bool(group.get("promoted", false))
+			if _try_promote(String(group_id)) and not was_promoted:
+				promoted_any = true
+	return promoted_any
 
 
 func _fallback_chain_has_active_coverage(group: Dictionary) -> bool:
@@ -739,6 +754,7 @@ func _has_active_coverage(id: String) -> bool:
 
 
 func _apply_selection(event: Dictionary) -> void:
+	_coverage_dirty = true
 	if int(event.get("phase", 1)) == 0:
 		# A new view can acquire coarse coverage while its detail is planned,
 		# without coarsening or evicting the already visible replacement cut.
@@ -822,6 +838,7 @@ func _evict_tile(id: String) -> void:
 		return
 	var wrapper: Node3D = _loaded_tiles[id]["wrapper"]
 	_stat_evicted += 1
+	_coverage_dirty = true
 	_wrapper_entries.erase(wrapper.get_instance_id())
 	wrapper.queue_free()
 	_loaded_tiles.erase(id)
