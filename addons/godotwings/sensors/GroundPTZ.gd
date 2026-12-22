@@ -128,14 +128,16 @@ func _ensure_camera() -> void:
 	_camera = cam
 
 
-func _physics_process(delta: float) -> void:
-	if _cont_active:
-		_step_continuous(delta)
-
-
 func _process(delta: float) -> void:
 	_accept_connections()
 	_poll_peers()
+	# Continuous motion moves the head every rendered frame, not every physics
+	# tick: the picture is taken from a rendered frame, and a head that turns at
+	# a tick rate the feed's does not divide (50 Hz against 30 fps) turns one
+	# tick in some frames and two in others, a judder that grows with the zoom.
+	# Nothing here is physics.
+	if _cont_active:
+		_step_continuous(delta)
 	if metadata_enabled:
 		_meta_accum += delta
 		var interval := 1.0 / maxf(fps, 1.0)
@@ -302,6 +304,9 @@ func _set_pose(p: float, t: float, z: float) -> void:
 	# gimbal: yaw around world-up first, tilt about the now-yawed local right axis.
 	_camera.transform = Transform3D(Basis(Vector3.UP, -yaw) * Basis(Vector3.RIGHT, pitch), Vector3.ZERO)
 	_camera.fov = base_fov / zoom
+	# The head moves between physics ticks (commands, continuous motion every
+	# frame): the camera that renders follows it now, not at the next tick.
+	_camera.follow_mount()
 
 
 func _exit_tree() -> void:

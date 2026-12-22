@@ -225,6 +225,16 @@ func _physics_process(_delta: float) -> void:
 	# Update the camera in _physics_process (after the body, in tree order) so it
 	# locks to the SAME physics state as the model. In _process the two drift by a
 	# sub-tick each frame, which reads as the model jittering in the feed.
+	follow_mount()
+
+
+## Bring the camera that renders to this node's pose (and the gimbal's) now.
+## Each physics tick does it, for a camera on a vehicle. A mount moved between
+## ticks, every rendered frame (GWGroundPTZ's head), calls it once moved:
+## otherwise its picture turns in physics-tick steps, which a feed whose rate
+## the tick rate does not divide shows as one step in some frames and two in
+## others.
+func follow_mount() -> void:
 	if _cam != null:
 		_cam.global_transform = global_transform * Transform3D(_gimbal_basis(), Vector3.ZERO)
 

@@ -67,15 +67,27 @@ func _initialize() -> void:
 	_check(_approx(r["pan"], 15.0) and _approx(r["tilt"], -5.0) and _approx(r["zoom"], 1.5),
 			"relative applies deltas onto current pose")
 
-	# --- continuous motion integrates over physics ticks, then times out ---
+	# --- continuous motion integrates over rendered frames, then times out ---
 	ptz._handle_command({"cmd": "absolute", "pan": 0.0, "tilt": 0.0, "zoom": 1.0})
 	r = ptz._handle_command({"cmd": "continuous", "pan_speed": 100.0, "timeout": 0.5})
 	_check(r["ok"] == true and not r.has("pan"), "continuous replies bare {ok:true}")
-	ptz._physics_process(0.2)
+	ptz._process(0.2)
 	_check(_approx(ptz.pan, 0.2 * ptz.max_pan_rate_deg, 1e-2),
 			"continuous pan_speed=100 moves at max_pan_rate_deg/sec (%.2f)" % ptz.pan)
-	ptz._physics_process(0.4)  # exceeds the 0.5s timeout -> auto-stop
+	ptz._process(0.4)  # exceeds the 0.5s timeout -> auto-stop
 	_check(not ptz._cont_active, "continuous motion auto-stops after its timeout")
+
+	# A rendered frame's worth moves it: the mount turns with the frames the
+	# camera takes its pictures from, not in physics-tick steps.
+	ptz._handle_command({"cmd": "continuous", "pan_speed": 50.0, "timeout": 5.0})
+	var before_frame: float = ptz.pan
+	ptz._process(1.0 / 120.0)
+	_check(is_equal_approx(ptz.pan - before_frame, 0.5 * ptz.max_pan_rate_deg / 120.0),
+			"continuous motion advances every rendered frame (%.4f deg)" % (ptz.pan - before_frame))
+	var rendering := ptz._camera.render_camera()
+	_check(rendering != null and rendering.global_basis.is_equal_approx(ptz._camera.global_basis),
+			"and the camera that renders has followed it in the same frame, not at the next physics tick")
+	ptz._stop_continuous()
 
 	# --- stop halts an in-flight continuous move ---
 	ptz._handle_command({"cmd": "continuous", "pan_speed": -100.0, "timeout": 5.0})
