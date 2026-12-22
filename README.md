@@ -19,6 +19,7 @@ It ships as a Godot addon. Simply add it to your project, drop a few nodes and y
 Install [Godot 4.2+](https://godotengine.org/download), create / open a project and import GodotWings as an addon (addons/godotswings). 
 - GWAircraft and GWMulticopter nodes provide drag-and-drop, fully setup aircrats with dynamics, SITL endpoint, camera streaming (rtsp...) and gimbal. All easy to setup in the inspector
 - GWRover is the same for a wheeled ground vehicle (ArduRover): suspension, tyre friction, motor torque — see "Ground vehicles" below
+- GWBoat is the same for a surface vessel (ArduRover's boat frame): buoyancy, planing, propeller and rudder, current and waves — see "Surface vessels" below
 - GWView camera allows you to setup an in-Godot camera when not using the streaming camera attached to the drone 
 - GWWind provides very basic wind / turbulence 
 Examples/Main.tscn provides the most basic example. 
@@ -37,6 +38,7 @@ docker compose up --build                    # ArduPlane for GWAircraft
 NUM_VEHICLES=2 docker compose up # For multiple vehicle, see "#swarm"
 VEHICLE=ArduCopter docker compose up --build  # ArduCopter for GWMulticopter
 VEHICLE=Rover docker compose up --build       # ArduRover for GWRover
+VEHICLE=Boat docker compose up --build        # ArduRover, boat frame, for GWBoat
 ```
 
 Sim time tracks the wall clock through the lockstep: each physics tick waits
@@ -173,6 +175,59 @@ Under SITL the autopilot expects roughly the vehicle in `docker/sitl-rover.parm`
 (`CRUISE_SPEED`, `TURN_RADIUS`, the speed and steering rate gains): retune those
 when you change the config's `max_speed`, `max_steer_deg` or wheelbase, exactly
 as you would for a real rover.
+
+## Surface vessels (ArduRover, boat frame)
+
+`GWBoat` (`Boat.gd`, on `fdm/BoatBody.gd`) is a boat the way `GWRover` is a
+car: one node with the SITL bridge, a visual model and an optional gimbal
+camera. Run SITL with `VEHICLE=Boat` (ArduRover with `FRAME_CLASS 2` and
+`docker/sitl-boat.parm`).
+
+It floats in a `GWWater` (`world/Water.gd`), the water's counterpart of
+`GWWind`: drop one in the scene and every boat finds it. On its own it is
+still water at `level` with a steady `current_speed` setting toward
+`current_toward_deg`. A host that models waves gives it a `wave_source`
+(`Callable(north, east, depth, t) -> Vector4` of surface elevation and the
+water's own velocity), and hulls then ride that sea; `bottom_source` tells it
+the seabed where one is known. Without a `GWWater` a boat floats on still
+water at the world origin's height.
+
+The hull is a rigid body (`GWBoatConfig`: every field a measurable quantity)
+cut into a grid of vertical columns:
+
+- **Buoyancy** — each column is pushed, along the water surface's own normal,
+  by the weight of water it displaces. The draft is whatever floats the mass;
+  trim follows the centre of mass, the hull heels under a side load and rights
+  itself by its own shape, rides over a swell and is pushed down its face.
+- **Planing** — dynamic lift on the wetted bottom, concentrated toward where
+  the water first meets it, lifts a fast hull out: the bow rises over the hump
+  and it settles on its run. A V bottom grips in a sideslip. Set
+  `planing_lift_slope` to 0 for a displacement hull, which is then held near
+  hull speed by its own wave (`wave_drag_coef`).
+- **Resistance** — skin friction on the wetted surface, wave-making, and
+  cross-flow drag along the length (so it resists sideslip and yaw).
+- **Propulsion and steering** — a propeller whose thrust falls with speed
+  through the water and with the propeller coming out of it; thrust that
+  swivels (`thrust_vector_deg`: an outboard, a jet) and/or a rudder
+  (`rudder_area`) that lifts only in moving water or the propeller's wash, so
+  a fixed-shaft boat does not steer standing still; a `skeg_area` to hold a
+  course.
+- **Wind** on `windage_front` / `windage_side` from the scene's `GWWind`;
+  everything the water does is on speed through the water, so a current
+  carries the boat.
+- **Land** — where the ground stands above the water (by `shore_band`, since
+  streamed photogrammetry has the sea's own surface in it and no seabed) the
+  hull grounds, with friction; hitting it fast, or capsizing, is a crash.
+
+Two configs ship: `aircraft/OutboardRHIB.tres` (5.4 m, 850 kg, planing,
+about 29 knots) and `aircraft/Workboat.tres` (8 m, 6 t, displacement, about
+7 knots, propeller and rudder; set `MOT_VEC_ANGLEMAX 0` for it). Channels
+follow ArduRover's outputs: 1 = steering, 3 = throttle (1500 = stop). In
+manual mode ←/→ steer and ↑/↓ are ahead/astern. `tests/test_boat.gd` checks
+all of the above.
+
+A model is drawn as it is and placed by its waterline (see `Boat.gd`); nodes
+named `Engine…`, `Outboard…` or `Rudder…` swing with the helm.
 
 ## Camera & gimbal
 

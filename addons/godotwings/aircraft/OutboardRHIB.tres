@@ -1,0 +1,48 @@
+; Default vessel for GWBoatBody — a 5.4 m rigid-hull inflatable with one
+; outboard: ~850 kg all-up, deep-V planing hull, about 29 knots flat out. The
+; thrust swivels to steer and the outboard's leg is the only rudder.
+[gd_resource type="Resource" script_class="GWBoatConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/godotwings/fdm/BoatConfig.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+mass = 850.0
+length = 5.4
+beam = 2.1
+depth = 0.9
+deadrise_deg = 18.0
+bow_fraction = 0.4
+bow_rise = 0.35
+cg_x = -0.55
+cg_height = 0.45
+friction_coef = 0.0035
+wave_drag_coef = 0.003
+sway_drag_coef = 1.1
+planing_lift_slope = 0.6
+heave_damping_ratio = 0.4
+roll_damping_ratio = 0.25
+added_mass = Vector3(0.05, 0.5, 0.9)
+added_inertia = Vector3(0.15, 0.9, 0.5)
+thrust_max = 4500.0
+thrust_free_speed = 34.0
+reverse_ratio = 0.5
+thrust_time_const = 0.6
+thruster_position = Vector3(-2.8, 0, -0.15)
+prop_diameter = 0.35
+thrust_vector_deg = 30.0
+rudder_area = 0.03
+rudder_max_deg = 30.0
+rudder_x = -2.85
+rudder_height = -0.2
+rudder_in_wash = 0.8
+steer_time_const = 0.25
+skeg_area = 0.0
+skeg_x = -1.5
+windage_front = 1.6
+windage_side = 4.0
+windage_x = 0.0
+windage_height = 1.0
+capsize_deg = 110.0
+max_grounding_speed = 5.0
+ground_friction = 0.6
