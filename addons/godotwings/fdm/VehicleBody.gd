@@ -507,6 +507,15 @@ func _create_hull_body() -> void:
 	_hull_body = body
 
 
+## Crash now, as a contact this body could not see would make it: another
+## simulator's vehicle that hit it, say. The usual crash follows (crash_mode,
+## then recovery). Nothing while already crashed or held on a launcher.
+func crash() -> void:
+	if _crashed or _ragdolling or _held:
+		return
+	_enter_crash()
+
+
 ## A crash has been confirmed: ragdoll the wreck or run the scripted settle, per
 ## crash_mode.
 func _enter_crash() -> void:

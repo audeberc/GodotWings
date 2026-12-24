@@ -50,6 +50,15 @@ func _initialize() -> void:
 	await physics_frame
 	_check(not a._check_obstacle(), "A ignores B on a different layer")
 
+	# A contact told from outside: crash() crashes once, and only a body that is
+	# not crashed already.
+	var told := [0]
+	a.crashed.connect(func() -> void: told[0] += 1)
+	a.crash()
+	_check(a._crashed and told[0] == 1, "crash() from outside crashes A, with its signal")
+	a.crash()
+	_check(told[0] == 1, "crash() again while crashed does nothing")
+
 	a.free(); b.free()
 	await physics_frame
 	print("test_air_collision: ", "PASS" if _ok else "FAIL")
